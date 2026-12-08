@@ -19,6 +19,14 @@ export const getMyProfile = async () => {
   return response.data;
 };
 
+// The branches of the signed-in user's restaurant. Used by the branch gate to
+// let a user who has no branch of their own (an owner, whose record is branch-
+// less by design) choose which branch the POS should operate as.
+export const getBranches = async () => {
+  const response = await api.get("/restaurant/shops");
+  return (response.data?.data?.branches ?? []) as any[];
+};
+
 // Unlocks a manual discount above the branch's approval threshold — checks
 // a manager's password against any MANAGER/OWNER in this restaurant without
 // swapping the cashier's own logged-in session (no new token is issued).

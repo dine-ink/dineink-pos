@@ -14,6 +14,7 @@ import { flushQueue, getQueueCount } from "@/utils/offlineQueue";
 import { navFor, isKitchenDevice } from "@/config/navigation";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import BranchGate from "@/components/BranchGate";
 
 export default function MainLayout() {
   const location = useLocation();
@@ -54,19 +55,27 @@ export default function MainLayout() {
       try {
         const res = await getMyProfile();
         if (res.success && res.data) {
+          // A branch-less account (an owner) picks a branch on this device via
+          // BranchGate — that choice is client-side only, so a profile refresh
+          // that still reports branchId null must not wipe it, or the gate
+          // would reappear every few minutes mid-shift.
+          const fresh = res.data;
+          const keepLocalBranch = !fresh.branchId && user?.branchId;
           dispatch(
             setAuth({
               token,
-              user: res.data,
-              restaurant: res.data.restaurant,
-              branch: res.data.branch,
+              user: keepLocalBranch ? { ...fresh, branchId: user.branchId, branch: user.branch } : fresh,
+              restaurant: fresh.restaurant,
+              branch: keepLocalBranch ? user.branch : fresh.branch,
             }),
           );
         }
       } catch { /* silent */ }
     },
     5 * 60 * 1000,
-    [token, dispatch],
+    // user?.branchId is a dep so that once the branch gate sets a branch, this
+    // poll's closure is refreshed and keeps (rather than re-reads as stale) it.
+    [token, dispatch, user?.branchId],
   );
 
   // Sync any orders queued while offline — on reconnect, and on a periodic
@@ -307,7 +316,9 @@ export default function MainLayout() {
 
       {/* ═══ PAGE ═══ */}
       <main className="min-h-0 flex-1 overflow-hidden">
-        <Outlet />
+        <BranchGate>
+          <Outlet />
+        </BranchGate>
       </main>
 
       {/* ═══ BOTTOM TABS — phone only ═══ */}
